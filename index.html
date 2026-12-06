@@ -1,1113 +1,195 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>3-Player P2P Movement Test (PeerJS)</title>
-  <!-- Tailwind CSS for clean, responsive UI without heavy custom stylesheets -->
-  <script src="https://cdn.tailwindcss.com"></script>
-  <!-- PeerJS for browser-to-browser WebRTC data channels -->
-  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
-  <style>
-    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>My Game Showcase</title>
+    <style>
+        body {
+            font-family: sans-serif;
+            margin: 0;
+            display: flex;
+            flex-direction: column;
+            min-height: 100vh; /* Ensure body takes full height */
+            background-color: #f0f0f0;
+        }
 
-    body {
-      font-family: 'Inter', system-ui, -apple-system, sans-serif;
-      overscroll-behavior: none;
-      user-select: none;
-      -webkit-user-select: none;
-    }
+        /* Tab Styles */
+        .tabs {
+            display: flex;
+            background-color: #333;
+            color: white;
+        }
 
-    canvas {
-      display: block;
-      width: 100%;
-      height: 100%;
-      touch-action: none;
-    }
-  </style>
+        .tab-button {
+            padding: 15px 20px;
+            border: none;
+            background: none;
+            cursor: pointer;
+            transition: background-color 0.3s;
+            color: #ccc;
+            display: flex;
+            align-items: center; /* Align icon and text */
+        }
+
+        .tab-button:hover {
+            background-color: #555;
+            color: white;
+        }
+
+        .tab-button.active {
+            background-color: #f0f0f0; /* Same as content background */
+            color: #333;
+            font-weight: bold;
+        }
+
+        .tab-icon {
+            width: 20px; /* Adjust icon size */
+            height: 20px;
+            margin-right: 10px;
+            object-fit: contain; /* Ensure icon scales correctly */
+        }
+
+        /* Content Area Styles */
+        .tab-content {
+            display: none;
+            padding: 20px;
+            flex-grow: 1; /* Fill remaining vertical space */
+            background-color: #f0f0f0;
+        }
+
+        .tab-content.active {
+            display: flex; /* Use flexbox for layout */
+            flex-direction: column; /* Stack items vertically */
+        }
+
+        /* Game Content Layout */
+        .game-container {
+            display: flex;
+            gap: 20px;
+            flex-grow: 1; /* Game container fills available space */
+        }
+
+        .game-text {
+            flex: 1; /* Text takes 1 part of space */
+            padding-right: 20px;
+            overflow-y: auto; /* Add scroll if text is long */
+        }
+
+        .game-image-wrapper {
+            flex: 2; /* Image takes 2 parts of space */
+            display: flex;
+            justify-content: center;
+            align-items: flex-start; /* Align image to the top */
+            position: relative; /* For potential overlay or aspect ratio trick */
+            overflow: hidden; /* Prevent image overflow */
+        }
+
+        .game-image {
+            max-width: 100%;
+            max-height: 100%;
+            object-fit: contain; /* Scale image to fit, maintaining aspect ratio */
+            display: block;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+        }
+
+        /* Example Game Specific Styles (Optional) */
+        #game1-content h2 { color: #2c3e50; }
+        #game2-content h2 { color: #8e44ad; }
+
+        /* Responsive adjustments */
+        @media (max-width: 768px) {
+            .game-container {
+                flex-direction: column; /* Stack text and image on smaller screens */
+            }
+            .game-text, .game-image-wrapper {
+                flex: none; /* Remove flex weights */
+                width: 100%;
+                padding-right: 0;
+            }
+            .game-image-wrapper {
+                height: 300px; /* Fixed height for image on mobile */
+                margin-top: 20px;
+            }
+        }
+    </style>
 </head>
-<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col">
-  <!-- Top Header & Room Controls -->
-  <header class="bg-slate-900 border-b border-slate-800 px-3 py-2.5">
-    <div class="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-2">
-      <div class="flex items-center gap-2.5">
-        <span class="inline-flex h-2.5 w-2.5 rounded-full bg-emerald-400"></span>
-        <h1 class="text-sm sm:text-base font-bold tracking-tight text-white">
-          3-Player P2P Movement Test
-        </h1>
-        <span class="hidden md:inline-block text-xs px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">
-          PeerJS • 20Hz Sync • 4GB Chromebook Mode
-        </span>
-      </div>
+<body>
 
-      <!-- Room Code & Role Controls -->
-      <div class="flex flex-wrap items-center gap-2 text-xs sm:text-sm">
-        <label for="roomCodeInput" class="sr-only">Room Code</label>
-        <input
-          id="roomCodeInput"
-          type="text"
-          maxlength="8"
-          placeholder="ROOM CODE"
-          class="w-28 sm:w-32 px-2.5 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-white uppercase font-mono tracking-wider focus:outline-none focus:border-sky-400"
-        />
-
-        <button
-          id="hostBtn"
-          type="button"
-          class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 active:bg-sky-700 text-white font-semibold transition cursor-pointer"
-        >
-          Host Room
+    <div class="tabs">
+        <button class="tab-button active" onclick="openGame(event, 'game1')">
+            <img src="https://cdn-icons-png.flaticon.com/512/763/763736.png" alt="Controller Icon" class="tab-icon">
+            Game Title 1
         </button>
-
-        <button
-          id="joinBtn"
-          type="button"
-          class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 text-white font-semibold transition cursor-pointer"
-        >
-          Join Room
+        <button class="tab-button" onclick="openGame(event, 'game2')">
+            <img src="https://cdn-icons-png.flaticon.com/512/763/763703.png" alt="Rocket Icon" class="tab-icon">
+            Game Title 2
         </button>
-
-        <button
-          id="leaveBtn"
-          type="button"
-          disabled
-          class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-40 disabled:pointer-events-none text-slate-200 border border-slate-700 font-medium transition cursor-pointer"
-        >
-          Leave
-        </button>
-
-        <button
-          id="dummyBtn"
-          type="button"
-          aria-pressed="false"
-          class="px-2.5 py-1.5 rounded-lg bg-amber-600/20 hover:bg-amber-600/30 border border-amber-500/50 text-amber-200 font-medium transition cursor-pointer"
-        >
-          Practice Dummy: OFF
-        </button>
-      </div>
-    </div>
-  </header>
-
-  <!-- Main Content -->
-  <main class="flex-1 max-w-6xl w-full mx-auto p-3 flex flex-col gap-3">
-    <!-- 3-Slot Status Bar + Network Status -->
-    <section aria-label="Player Slots and Network Status" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-      <!-- Slot 1: Host -->
-      <div id="slot-0" class="rounded-xl bg-slate-900 border border-slate-800 p-2.5 flex items-center justify-between">
-        <div class="flex items-center gap-2.5 min-w-0">
-          <span id="slot-0-dot" class="h-3 w-3 rounded-full bg-slate-600 shrink-0"></span>
-          <div class="min-w-0">
-            <div class="text-xs font-semibold text-white truncate">Slot 1 • Host</div>
-            <div id="slot-0-detail" class="text-[11px] text-slate-400 truncate">Waiting to host</div>
-          </div>
-        </div>
-        <span id="slot-0-badge" class="text-[11px] font-medium px-2 py-0.5 rounded-md bg-slate-800 text-slate-300">
-          Idle
-        </span>
-      </div>
-
-      <!-- Slot 2: Buddy A -->
-      <div id="slot-1" class="rounded-xl bg-slate-900 border border-slate-800 p-2.5 flex items-center justify-between">
-        <div class="flex items-center gap-2.5 min-w-0">
-          <span id="slot-1-dot" class="h-3 w-3 rounded-full bg-slate-600 shrink-0"></span>
-          <div class="min-w-0">
-            <div class="text-xs font-semibold text-white truncate">Slot 2 • Buddy 1</div>
-            <div id="slot-1-detail" class="text-[11px] text-slate-400 truncate">Open slot</div>
-          </div>
-        </div>
-        <span id="slot-1-badge" class="text-[11px] font-medium px-2 py-0.5 rounded-md bg-slate-800 text-slate-300">
-          Open
-        </span>
-      </div>
-
-      <!-- Slot 3: Buddy B -->
-      <div id="slot-2" class="rounded-xl bg-slate-900 border border-slate-800 p-2.5 flex items-center justify-between">
-        <div class="flex items-center gap-2.5 min-w-0">
-          <span id="slot-2-dot" class="h-3 w-3 rounded-full bg-slate-600 shrink-0"></span>
-          <div class="min-w-0">
-            <div class="text-xs font-semibold text-white truncate">Slot 3 • Buddy 2</div>
-            <div id="slot-2-detail" class="text-[11px] text-slate-400 truncate">Open slot</div>
-          </div>
-        </div>
-        <span id="slot-2-badge" class="text-[11px] font-medium px-2 py-0.5 rounded-md bg-slate-800 text-slate-300">
-          Open
-        </span>
-      </div>
-
-      <!-- Network / School Wi-Fi Status -->
-      <div id="netCard" class="rounded-xl bg-slate-900 border border-slate-800 p-2.5 flex flex-col justify-between">
-        <div class="flex items-center justify-between gap-2">
-          <span class="text-xs font-semibold text-slate-200">P2P Status</span>
-          <span id="netStateBadge" class="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-slate-800 text-slate-300">
-            Offline
-          </span>
-        </div>
-        <p id="netStatusText" class="text-[11px] text-slate-400 mt-1 leading-snug">
-          Enter a code to Host or Join, or toggle Practice Dummy for local testing.
-        </p>
-      </div>
-    </section>
-
-    <!-- Non-blocking Notice / School Wi-Fi Warning Banner -->
-    <div id="noticeBanner" class="hidden rounded-xl border px-3.5 py-2 text-xs flex items-center justify-between gap-3 bg-amber-950/60 border-amber-500/40 text-amber-200">
-      <span id="noticeText"></span>
-      <button id="dismissNoticeBtn" type="button" class="text-amber-300 hover:text-white font-semibold shrink-0 cursor-pointer">
-        Dismiss
-      </button>
     </div>
 
-    <!-- Lightweight 2D Arena -->
-    <section aria-label="Movement Test Arena" class="relative flex-1 min-h-[380px] sm:min-h-[460px] rounded-2xl overflow-hidden border border-slate-800 bg-[#131b26] shadow-xl">
-      <canvas id="arenaCanvas"></canvas>
-
-      <!-- Compact HUD Overlay (Top-Left) -->
-      <div class="pointer-events-none absolute top-3 left-3 flex flex-wrap items-center gap-2 text-[11px]">
-        <div class="px-2.5 py-1 rounded-lg bg-slate-950/80 border border-slate-800 text-slate-200 font-mono">
-          FPS: <span id="fpsReadout" class="text-emerald-400 font-semibold">--</span>
+    <!-- Game 1 Content -->
+    <div id="game1" class="tab-content active">
+        <div class="game-container">
+            <div class="game-text">
+                <h2>Welcome to Game 1!</h2>
+                <p>This is the description for your first game. You can write about the gameplay, story, features, or anything else you'd like visitors to know.</p>
+                <p>Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat.</p>
+                <p> Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum.</p>
+                 <ul>
+                    <li>Key Feature 1</li>
+                    <li>Key Feature 2</li>
+                    <li>Key Feature 3</li>
+                </ul>
+                <p>Download or play now!</p>
+                <a href="#">Link to Game 1</a>
+            </div>
+            <div class="game-image-wrapper">
+                <!-- REPLACE WITH YOUR GAME 1 IMAGE URL -->
+                <img src="https://images.unsplash.com/photo-1556438064-2d762ae16386?q=80&w=1000&auto=format&fit=crop" alt="Screenshot of Game 1" class="game-image">
+            </div>
         </div>
-        <div class="px-2.5 py-1 rounded-lg bg-slate-950/80 border border-slate-800 text-slate-200 font-mono">
-          Send: <span class="text-sky-400 font-semibold">20Hz</span>
+    </div>
+
+    <!-- Game 2 Content -->
+    <div id="game2" class="tab-content">
+         <div class="game-container">
+            <div class="game-text">
+                <h2>Explore Game 2</h2>
+                <p>This is the dedicated space for your second game. Describe what makes it unique and exciting.</p>
+                <p>Curabitur pretium tincidunt lacus. Nulla facilisi. Aenean nec eros. Vestibulum ante ipsum primis in faucibus orci luctus et ultrices posuere cubilia Curae; Suspendisse sollicitudin velit sed leo. Ut pharetra augue nec augue.</p>
+                <p>Nam elit agna,endrerit sit amet, tincidunt ac, viverra sed, nulla. Donec porta diam eu massa. Quisque diam lorem, interdum vitae, dapibus ac, scelerisque vitae, pede. Donec eget tellus non erat lacinia fermentum.</p>
+                <p>Check it out!</p>
+                 <a href="#">Link to Game 2</a>
+            </div>
+            <div class="game-image-wrapper">
+                <!-- REPLACE WITH YOUR GAME 2 IMAGE URL -->
+                <img src="https://images.unsplash.com/photo-1536933148322-71c2c16f0697?q=80&w=1000&auto=format&fit=crop" alt="Screenshot of Game 2" class="game-image">
+            </div>
         </div>
-        <div id="staminaHud" class="px-2.5 py-1 rounded-lg bg-slate-950/80 border border-slate-800 text-slate-200 font-mono">
-          Sprint: <span id="sprintReadout" class="text-amber-300 font-semibold">100%</span>
-        </div>
-      </div>
-
-      <!-- Controls Hint (Bottom-Left) -->
-      <div class="pointer-events-none absolute bottom-3 left-3 px-2.5 py-1.5 rounded-lg bg-slate-950/80 border border-slate-800 text-[11px] text-slate-300">
-        <span class="font-semibold text-white">WASD / Arrows</span> Move •
-        <span class="font-semibold text-white">Shift</span> Sprint •
-        <span class="font-semibold text-white">Mouse / Touch</span> Aim
-      </div>
-    </section>
-  </main>
-
-  <script>
-    /**
-     * 3-Player Peer-to-Peer (P2P) Movement Test
-     * Tuned for 4GB RAM Chromebooks:
-     * - Fixed logical world space (1200x800) with crisp DPR scaling capped at 1.5x to save GPU/RAM fill-rate.
-     * - No particle pools, no chunk arrays, and minimal object allocations inside the RAF loop.
-     * - ~20Hz (50ms) state broadcast with linear/angular interpolation for remote peers.
-     */
-
-    // =========================================================================
-    // 1. Constants & Arena Geometry
-    // =========================================================================
-    const WORLD_W = 1200;
-    const WORLD_H = 800;
-    const MAX_PLAYERS = 3; // Host + up to 2 buddies
-    const SEND_INTERVAL_MS = 50; // ~20Hz state sync rate
-    const PLAYER_RADIUS = 18;
-    const BASE_SPEED = 230;
-    const SPRINT_MULTIPLIER = 1.6;
-    const INTERP_SPEED = 14; // Smoothing factor for remote players
-
-    // Prefix used on PeerJS IDs so room codes stay short and human-friendly
-    const PEER_PREFIX = 'classp2p-v1-';
-
-    // Simple static cover blocks (no dynamic chunk generation)
-    const OBSTACLES = [
-      { x: 260, y: 180, w: 150, h: 44 },
-      { x: 790, y: 180, w: 150, h: 44 },
-      { x: 525, y: 350, w: 150, h: 100 },
-      { x: 260, y: 576, w: 150, h: 44 },
-      { x: 790, y: 576, w: 150, h: 44 },
-      { x: 140, y: 365, w: 46, h: 70 },
-      { x: 1014, y: 365, w: 46, h: 70 }
-    ];
-
-    const SPAWN_POINTS = [
-      { x: 220, y: 400 },
-      { x: 600, y: 240 },
-      { x: 980, y: 400 }
-    ];
-
-    const SLOT_STYLES = [
-      { label: 'Host', color: '#38bdf8', ring: '#0284c7' },     // Sky blue
-      { label: 'Buddy 1', color: '#34d399', ring: '#059669' },  // Emerald
-      { label: 'Buddy 2', color: '#c084fc', ring: '#9333ea' }   // Purple
-    ];
-
-    // =========================================================================
-    // 2. DOM References
-    // =========================================================================
-    const roomCodeInput = document.getElementById('roomCodeInput');
-    const hostBtn = document.getElementById('hostBtn');
-    const joinBtn = document.getElementById('joinBtn');
-    const leaveBtn = document.getElementById('leaveBtn');
-    const dummyBtn = document.getElementById('dummyBtn');
-
-    const netStateBadge = document.getElementById('netStateBadge');
-    const netStatusText = document.getElementById('netStatusText');
-    const noticeBanner = document.getElementById('noticeBanner');
-    const noticeText = document.getElementById('noticeText');
-    const dismissNoticeBtn = document.getElementById('dismissNoticeBtn');
-
-    const canvas = document.getElementById('arenaCanvas');
-    const ctx = canvas.getContext('2d', { alpha: false });
-    const fpsReadout = document.getElementById('fpsReadout');
-    const sprintReadout = document.getElementById('sprintReadout');
-
-    // =========================================================================
-    // 3. Application & Networking State
-    // =========================================================================
-    const state = {
-      role: 'solo', // 'solo' | 'host' | 'client'
-      roomCode: '',
-      mySlot: 0, // 0 for host or solo, 1 or 2 when assigned by host
-      peer: null,
-      // For Host: map of peerId -> { conn, slot, lastSeen }
-      hostClients: new Map(),
-      // For Client: connection to host
-      hostConn: null,
-      // Practice dummy toggle (local fallback test)
-      dummyEnabled: false,
-      dummyTime: 0,
-      // Local player state
-      local: {
-        x: SPAWN_POINTS[0].x,
-        y: SPAWN_POINTS[0].y,
-        vx: 0,
-        vy: 0,
-        angle: 0,
-        sprinting: false,
-        sprintEnergy: 100
-      },
-      // Remote / dummy entities keyed by slot index (0, 1, 2)
-      // Each entry: { slot, name, isDummy, targetX, targetY, targetAngle, renderX, renderY, renderAngle, sprinting, lastUpdate }
-      remoteSlots: new Map(),
-      // Input state
-      keys: Object.create(null),
-      pointer: { x: WORLD_W / 2, y: WORLD_H / 2, active: false }
-    };
-
-    let lastSendTime = 0;
-    let lastFrameTime = performance.now();
-    let fpsAccumTime = 0;
-    let fpsFrameCount = 0;
-
-    // =========================================================================
-    // 4. Helper Functions (UI, Notices, Room Codes, Collision)
-    // =========================================================================
-    function showNotice(msg, isWarning = true) {
-      noticeText.textContent = msg;
-      noticeBanner.classList.remove('hidden');
-      noticeBanner.className = isWarning
-        ? 'rounded-xl border px-3.5 py-2 text-xs flex items-center justify-between gap-3 bg-amber-950/70 border-amber-500/40 text-amber-200'
-        : 'rounded-xl border px-3.5 py-2 text-xs flex items-center justify-between gap-3 bg-sky-950/70 border-sky-500/40 text-sky-200';
-    }
-
-    function hideNotice() {
-      noticeBanner.classList.add('hidden');
-    }
-
-    dismissNoticeBtn.addEventListener('click', hideNotice);
-
-    function generateRoomCode() {
-      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-      let code = '';
-      for (let i = 0; i < 5; i++) {
-        code += chars[Math.floor(Math.random() * chars.length)];
-      }
-      return code;
-    }
-
-    function sanitizeCode(raw) {
-      return (raw || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
-    }
-
-    function setNetStatus(badgeText, badgeClass, description) {
-      netStateBadge.textContent = badgeText;
-      netStateBadge.className = `text-[11px] font-semibold px-2 py-0.5 rounded-md ${badgeClass}`;
-      netStatusText.textContent = description;
-    }
-
-    /**
-     * Resolves circle vs world bounds and axis-aligned rectangle obstacles.
-     */
-    function moveWithCollisions(entity, dx, dy) {
-      // X axis
-      entity.x = Math.max(PLAYER_RADIUS, Math.min(WORLD_W - PLAYER_RADIUS, entity.x + dx));
-      for (let i = 0; i < OBSTACLES.length; i++) {
-        const b = OBSTACLES[i];
-        if (circleIntersectsRect(entity.x, entity.y, PLAYER_RADIUS, b)) {
-          if (dx > 0) entity.x = b.x - PLAYER_RADIUS;
-          else if (dx < 0) entity.x = b.x + b.w + PLAYER_RADIUS;
-        }
-      }
-
-      // Y axis
-      entity.y = Math.max(PLAYER_RADIUS, Math.min(WORLD_H - PLAYER_RADIUS, entity.y + dy));
-      for (let i = 0; i < OBSTACLES.length; i++) {
-        const b = OBSTACLES[i];
-        if (circleIntersectsRect(entity.x, entity.y, PLAYER_RADIUS, b)) {
-          if (dy > 0) entity.y = b.y - PLAYER_RADIUS;
-          else if (dy < 0) entity.y = b.y + b.h + PLAYER_RADIUS;
-        }
-      }
-    }
-
-    function circleIntersectsRect(cx, cy, r, rect) {
-      const closestX = Math.max(rect.x, Math.min(cx, rect.x + rect.w));
-      const closestY = Math.max(rect.y, Math.min(cy, rect.y + rect.h));
-      const distX = cx - closestX;
-      const distY = cy - closestY;
-      return (distX * distX + distY * distY) < (r * r);
-    }
-
-    function lerp(a, b, t) {
-      return a + (b - a) * Math.min(1, Math.max(0, t));
-    }
-
-    /**
-     * Shortest angular interpolation so aim angles wrap cleanly across -PI / +PI.
-     */
-    function lerpAngle(current, target, t) {
-      let diff = target - current;
-      while (diff > Math.PI) diff -= Math.PI * 2;
-      while (diff < -Math.PI) diff += Math.PI * 2;
-      return current + diff * Math.min(1, Math.max(0, t));
-    }
-
-    // =========================================================================
-    // 5. Slot & Connection UI Synchronization
-    // =========================================================================
-    function refreshSlotUI() {
-      for (let slot = 0; slot < MAX_PLAYERS; slot++) {
-        const dot = document.getElementById(`slot-${slot}-dot`);
-        const detail = document.getElementById(`slot-${slot}-detail`);
-        const badge = document.getElementById(`slot-${slot}-badge`);
-
-        const isLocalHere = state.mySlot === slot && state.role !== 'solo';
-        const isSoloLocal = state.role === 'solo' && slot === 0;
-        const remote = state.remoteSlots.get(slot);
-
-        if (isLocalHere || isSoloLocal) {
-          dot.style.backgroundColor = SLOT_STYLES[slot].color;
-          detail.textContent = state.role === 'solo' ? 'Local test (Solo)' : 'You (Local input)';
-          badge.textContent = 'You';
-          badge.className = 'text-[11px] font-semibold px-2 py-0.5 rounded-md bg-sky-500/20 text-sky-300 border border-sky-500/40';
-        } else if (remote && remote.isDummy) {
-          dot.style.backgroundColor = '#fbbf24';
-          detail.textContent = 'Local patrol dummy';
-          badge.textContent = 'Dummy';
-          badge.className = 'text-[11px] font-semibold px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-300 border border-amber-500/40';
-        } else if (remote) {
-          dot.style.backgroundColor = SLOT_STYLES[slot].color;
-          detail.textContent = `Peer synced • ${SLOT_STYLES[slot].label}`;
-          badge.textContent = 'Connected';
-          badge.className = 'text-[11px] font-semibold px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 border border-emerald-500/40';
-        } else {
-          dot.style.backgroundColor = '#475569';
-          if (state.role === 'host') {
-            detail.textContent = `Waiting for buddy (Code: ${state.roomCode})`;
-            badge.textContent = 'Waiting';
-            badge.className = 'text-[11px] font-medium px-2 py-0.5 rounded-md bg-slate-800 text-slate-400';
-          } else if (state.role === 'client') {
-            detail.textContent = 'Available slot';
-            badge.textContent = 'Open';
-            badge.className = 'text-[11px] font-medium px-2 py-0.5 rounded-md bg-slate-800 text-slate-400';
-          } else {
-            detail.textContent = 'Open slot';
-            badge.textContent = 'Open';
-            badge.className = 'text-[11px] font-medium px-2 py-0.5 rounded-md bg-slate-800 text-slate-400';
-          }
-        }
-      }
-
-      const inSession = state.role !== 'solo';
-      leaveBtn.disabled = !inSession;
-      hostBtn.disabled = inSession;
-      joinBtn.disabled = inSession;
-    }
-
-    // =========================================================================
-    // 6. PeerJS Networking (Host + Up to 2 Buddies)
-    // =========================================================================
-    function cleanupPeer() {
-      if (state.hostConn) {
-        try { state.hostConn.close(); } catch (e) { /* ignore */ }
-        state.hostConn = null;
-      }
-      state.hostClients.forEach((entry) => {
-        try { entry.conn.close(); } catch (e) { /* ignore */ }
-      });
-      state.hostClients.clear();
-
-      if (state.peer) {
-        try { state.peer.destroy(); } catch (e) { /* ignore */ }
-        state.peer = null;
-      }
-
-      // Remove non-dummy remote players
-      for (const [slot, ent] of state.remoteSlots.entries()) {
-        if (!ent.isDummy) {
-          state.remoteSlots.delete(slot);
-        }
-      }
-    }
-
-    function leaveSession() {
-      cleanupPeer();
-      state.role = 'solo';
-      state.mySlot = 0;
-      state.roomCode = '';
-      state.local.x = SPAWN_POINTS[0].x;
-      state.local.y = SPAWN_POINTS[0].y;
-      setNetStatus('Offline', 'bg-slate-800 text-slate-300', 'Returned to solo mode. Host a room, join a buddy, or use Practice Dummy.');
-      refreshSlotUI();
-    }
-
-    function findFreeHostSlot() {
-      const used = new Set([0]); // Slot 0 is Host
-      state.hostClients.forEach((entry) => used.add(entry.slot));
-      for (let s = 1; s < MAX_PLAYERS; s++) {
-        if (!used.has(s)) return s;
-      }
-      return -1;
-    }
-
-    function startHosting() {
-      if (typeof Peer === 'undefined') {
-        showNotice('PeerJS library failed to load (school network may block unpkg.com). Use Practice Dummy to test locally.', true);
-        setNetStatus('Blocked', 'bg-rose-500/20 text-rose-300', 'PeerJS CDN unreachable on this network.');
-        return;
-      }
-
-      const code = sanitizeCode(roomCodeInput.value) || generateRoomCode();
-      roomCodeInput.value = code;
-      cleanupPeer();
-
-      state.role = 'host';
-      state.roomCode = code;
-      state.mySlot = 0;
-      state.local.x = SPAWN_POINTS[0].x;
-      state.local.y = SPAWN_POINTS[0].y;
-
-      setNetStatus('Connecting...', 'bg-amber-500/20 text-amber-300', `Registering room "${code}" on signaling server...`);
-      refreshSlotUI();
-
-      const peer = new Peer(PEER_PREFIX + code, {
-        debug: 0
-      });
-      state.peer = peer;
-
-      // Warn if school NAT / firewall slows or blocks signaling
-      const connectTimeout = setTimeout(() => {
-        if (state.role === 'host' && (!peer.open)) {
-          setNetStatus('School NAT Warning', 'bg-amber-500/20 text-amber-300', 'Taking longer than expected—school Wi-Fi/NAT may block WebRTC.');
-          showNotice('Connection is taking a while. School Wi-Fi/NAT sometimes blocks WebRTC—try a mobile hotspot or use Practice Dummy.', true);
-        }
-      }, 6000);
-
-      peer.on('open', () => {
-        clearTimeout(connectTimeout);
-        setNetStatus('Hosting • 20Hz', 'bg-emerald-500/20 text-emerald-300', `Room ${code} live. Share code with up to 2 buddies.`);
-        showNotice(`Hosting Room ${code}. Tell your 2 buddies to enter ${code} and click Join Room.`, false);
-        refreshSlotUI();
-      });
-
-      peer.on('connection', (conn) => {
-        const slot = findFreeHostSlot();
-        if (slot === -1) {
-          conn.on('open', () => {
-            conn.send({ type: 'full', message: 'Room is full (max 3 players: Host + 2 buddies).' });
-            setTimeout(() => conn.close(), 250);
-          });
-          return;
-        }
-
-        state.hostClients.set(conn.peer, { conn, slot });
-
-        conn.on('open', () => {
-          // Assign slot and spawn position to joining buddy
-          conn.send({
-            type: 'welcome',
-            slot,
-            spawn: SPAWN_POINTS[slot] || SPAWN_POINTS[1]
-          });
-          refreshSlotUI();
-        });
-
-        conn.on('data', (payload) => {
-          handleHostReceiveFromBuddy(conn.peer, slot, payload);
-        });
-
-        conn.on('close', () => {
-          state.hostClients.delete(conn.peer);
-          state.remoteSlots.delete(slot);
-          refreshSlotUI();
-        });
-
-        conn.on('error', () => {
-          state.hostClients.delete(conn.peer);
-          state.remoteSlots.delete(slot);
-          refreshSlotUI();
-        });
-      });
-
-      peer.on('error', (err) => {
-        clearTimeout(connectTimeout);
-        if (err && err.type === 'unavailable-id') {
-          showNotice(`Room code "${code}" is already in use. Try a different code or click Host Room again.`, true);
-          leaveSession();
-        } else {
-          setNetStatus('School NAT Warning', 'bg-amber-500/20 text-amber-300', `P2P error (${err ? err.type : 'network'}). School firewall may block WebRTC.`);
-          showNotice(`WebRTC peer error (${err ? err.type : 'unknown'}). If on school Wi-Fi, try Practice Dummy or a hotspot.`, true);
-        }
-      });
-    }
-
-    function handleHostReceiveFromBuddy(senderPeerId, slot, payload) {
-      if (!payload || typeof payload !== 'object') return;
-
-      if (payload.type === 'state') {
-        const existing = state.remoteSlots.get(slot);
-        if (!existing) {
-          state.remoteSlots.set(slot, {
-            slot,
-            isDummy: false,
-            targetX: payload.x,
-            targetY: payload.y,
-            targetAngle: payload.angle,
-            renderX: payload.x,
-            renderY: payload.y,
-            renderAngle: payload.angle,
-            sprinting: Boolean(payload.sprinting)
-          });
-          refreshSlotUI();
-        } else {
-          existing.targetX = payload.x;
-          existing.targetY = payload.y;
-          existing.targetAngle = payload.angle;
-          existing.sprinting = Boolean(payload.sprinting);
-        }
-
-        // Relay this buddy's state + host's state to all other connected buddies
-        broadcastHostWorldSnapshot(senderPeerId);
-      }
-    }
-
-    function broadcastHostWorldSnapshot(excludePeerId = null) {
-      const players = [
-        {
-          slot: 0,
-          x: Math.round(state.local.x * 10) / 10,
-          y: Math.round(state.local.y * 10) / 10,
-          angle: Math.round(state.local.angle * 1000) / 1000,
-          sprinting: state.local.sprinting
-        }
-      ];
-
-      state.remoteSlots.forEach((ent, slot) => {
-        if (!ent.isDummy) {
-          players.push({
-            slot,
-            x: Math.round(ent.targetX * 10) / 10,
-            y: Math.round(ent.targetY * 10) / 10,
-            angle: Math.round(ent.targetAngle * 1000) / 1000,
-            sprinting: ent.sprinting
-          });
-        }
-      });
-
-      const msg = { type: 'snapshot', players };
-      state.hostClients.forEach((entry, peerId) => {
-        if (peerId !== excludePeerId && entry.conn && entry.conn.open) {
-          entry.conn.send(msg);
-        }
-      });
-    }
-
-    function joinRoom() {
-      if (typeof Peer === 'undefined') {
-        showNotice('PeerJS library failed to load on this network. Use Practice Dummy to test locally.', true);
-        setNetStatus('Blocked', 'bg-rose-500/20 text-rose-300', 'PeerJS CDN unreachable on this network.');
-        return;
-      }
-
-      const code = sanitizeCode(roomCodeInput.value);
-      if (!code) {
-        showNotice('Enter your Host buddy’s 5-character room code first.', true);
-        roomCodeInput.focus();
-        return;
-      }
-      roomCodeInput.value = code;
-      cleanupPeer();
-
-      state.role = 'client';
-      state.roomCode = code;
-      setNetStatus('Connecting...', 'bg-amber-500/20 text-amber-300', `Connecting to Host "${code}"...`);
-      refreshSlotUI();
-
-      const peer = new Peer(undefined, { debug: 0 });
-      state.peer = peer;
-
-      const joinTimeout = setTimeout(() => {
-        if (state.role === 'client' && (!state.hostConn || !state.hostConn.open)) {
-          setNetStatus('School NAT Warning', 'bg-amber-500/20 text-amber-300', 'Peer connection timed out—school firewall/NAT may block WebRTC.');
-          showNotice('Could not reach Host in time. School Wi-Fi/NAT often blocks peer connections—try Practice Dummy or a hotspot.', true);
-        }
-      }, 7000);
-
-      peer.on('open', () => {
-        const conn = peer.connect(PEER_PREFIX + code, { reliable: true });
-        state.hostConn = conn;
-
-        conn.on('open', () => {
-          setNetStatus('Handshaking...', 'bg-sky-500/20 text-sky-300', 'Data channel open, waiting for slot assignment...');
-        });
-
-        conn.on('data', (payload) => {
-          if (!payload || typeof payload !== 'object') return;
-
-          if (payload.type === 'full') {
-            clearTimeout(joinTimeout);
-            showNotice(payload.message || 'Room is full.', true);
-            leaveSession();
-            return;
-          }
-
-          if (payload.type === 'welcome') {
-            clearTimeout(joinTimeout);
-            state.mySlot = payload.slot;
-            const sp = payload.spawn || SPAWN_POINTS[state.mySlot] || SPAWN_POINTS[1];
-            state.local.x = sp.x;
-            state.local.y = sp.y;
-            setNetStatus('Connected • 20Hz', 'bg-emerald-500/20 text-emerald-300', `Joined Room ${code} as Slot ${state.mySlot + 1}.`);
-            showNotice(`Connected to Room ${code} in Slot ${state.mySlot + 1}. Move with WASD / Arrows!`, false);
-            refreshSlotUI();
-            return;
-          }
-
-          if (payload.type === 'snapshot' && Array.isArray(payload.players)) {
-            const seenSlots = new Set();
-            for (let i = 0; i < payload.players.length; i++) {
-              const p = payload.players[i];
-              if (p.slot === state.mySlot) continue;
-              seenSlots.add(p.slot);
-
-              const existing = state.remoteSlots.get(p.slot);
-              if (!existing) {
-                state.remoteSlots.set(p.slot, {
-                  slot: p.slot,
-                  isDummy: false,
-                  targetX: p.x,
-                  targetY: p.y,
-                  targetAngle: p.angle,
-                  renderX: p.x,
-                  renderY: p.y,
-                  renderAngle: p.angle,
-                  sprinting: Boolean(p.sprinting)
-                });
-              } else if (!existing.isDummy) {
-                existing.targetX = p.x;
-                existing.targetY = p.y;
-                existing.targetAngle = p.angle;
-                existing.sprinting = Boolean(p.sprinting);
-              }
+    </div>
+
+    <script>
+        function openGame(evt, gameName) {
+            // Declare all variables
+            var i, tabcontent, tablinks;
+
+            // Get all elements with class="tab-content" and hide them
+            tabcontent = document.getElementsByClassName("tab-content");
+            for (i = 0; i < tabcontent.length; i++) {
+                tabcontent[i].style.display = "none";
             }
 
-            // Clean up any dropped remote peers
-            for (const [slot, ent] of state.remoteSlots.entries()) {
-              if (!ent.isDummy && !seenSlots.has(slot)) {
-                state.remoteSlots.delete(slot);
-              }
+            // Get all elements with class="tab-button" and remove the class "active"
+            tablinks = document.getElementsByClassName("tab-button");
+            for (i = 0; i < tablinks.length; i++) {
+                tablinks[i].className = tablinks[i].className.replace(" active", "");
             }
-            refreshSlotUI();
-          }
-        });
 
-        conn.on('close', () => {
-          clearTimeout(joinTimeout);
-          showNotice('Disconnected from Host.', true);
-          leaveSession();
-        });
-
-        conn.on('error', () => {
-          clearTimeout(joinTimeout);
-          setNetStatus('Fallback / Error', 'bg-amber-500/20 text-amber-300', 'Host connection failed—use Practice Dummy to test locally.');
-          showNotice('Could not connect to Host. School Wi-Fi may block WebRTC—toggle Practice Dummy to test movement locally.', true);
-        });
-      });
-
-      peer.on('error', (err) => {
-        clearTimeout(joinTimeout);
-        setNetStatus('School NAT Warning', 'bg-amber-500/20 text-amber-300', `Connection issue (${err ? err.type : 'error'}).`);
-        showNotice(`PeerJS error (${err ? err.type : 'unknown'}). School networks sometimes block WebRTC; Practice Dummy works offline/local.`, true);
-      });
-    }
-
-    function sendLocalStateIfDue(now) {
-      if (now - lastSendTime < SEND_INTERVAL_MS) return;
-      lastSendTime = now;
-
-      const packet = {
-        type: 'state',
-        slot: state.mySlot,
-        x: Math.round(state.local.x * 10) / 10,
-        y: Math.round(state.local.y * 10) / 10,
-        angle: Math.round(state.local.angle * 1000) / 1000,
-        sprinting: state.local.sprinting
-      };
-
-      if (state.role === 'host') {
-        broadcastHostWorldSnapshot(null);
-      } else if (state.role === 'client' && state.hostConn && state.hostConn.open) {
-        state.hostConn.send(packet);
-      }
-    }
-
-    // =========================================================================
-    // 7. Practice Dummy Toggle (Instant Local Fallback)
-    // =========================================================================
-    function togglePracticeDummy() {
-      state.dummyEnabled = !state.dummyEnabled;
-      dummyBtn.setAttribute('aria-pressed', String(state.dummyEnabled));
-
-      if (state.dummyEnabled) {
-        dummyBtn.textContent = 'Practice Dummy: ON';
-        dummyBtn.className = 'px-2.5 py-1.5 rounded-lg bg-amber-500 text-slate-950 font-semibold transition cursor-pointer';
-        const dummySlot = state.mySlot === 1 ? 2 : 1;
-        state.remoteSlots.set(dummySlot, {
-          slot: dummySlot,
-          isDummy: true,
-          targetX: 760,
-          targetY: 400,
-          targetAngle: Math.PI,
-          renderX: 760,
-          renderY: 400,
-          renderAngle: Math.PI,
-          sprinting: false
-        });
-        if (state.role === 'solo') {
-          setNetStatus('Local Fallback', 'bg-amber-500/20 text-amber-300', 'Testing movement locally with patrol dummy (no network needed).');
+            // Show the current tab, and add an "active" class to the button that opened the tab
+            document.getElementById(gameName).style.display = "flex"; // Use flex to maintain layout
+            evt.currentTarget.className += " active";
         }
-      } else {
-        dummyBtn.textContent = 'Practice Dummy: OFF';
-        dummyBtn.className = 'px-2.5 py-1.5 rounded-lg bg-amber-600/20 hover:bg-amber-600/30 border border-amber-500/50 text-amber-200 font-medium transition cursor-pointer';
-        for (const [slot, ent] of state.remoteSlots.entries()) {
-          if (ent.isDummy) state.remoteSlots.delete(slot);
-        }
-        if (state.role === 'solo') {
-          setNetStatus('Offline', 'bg-slate-800 text-slate-300', 'Enter a code to Host or Join, or toggle Practice Dummy for local testing.');
-        }
-      }
-      refreshSlotUI();
-    }
+    </script>
 
-    function updatePracticeDummy(dt) {
-      if (!state.dummyEnabled) return;
-      state.dummyTime += dt;
-
-      for (const [, ent] of state.remoteSlots.entries()) {
-        if (!ent.isDummy) continue;
-        // Smooth figure-eight / oval patrol around right side of arena
-        const nextX = 760 + Math.cos(state.dummyTime * 0.9) * 140;
-        const nextY = 400 + Math.sin(state.dummyTime * 1.8) * 110;
-        const vx = nextX - ent.targetX;
-        const vy = nextY - ent.targetY;
-        if (vx * vx + vy * vy > 0.001) {
-          ent.targetAngle = Math.atan2(vy, vx);
-        }
-        ent.targetX = nextX;
-        ent.targetY = nextY;
-      }
-    }
-
-    hostBtn.addEventListener('click', startHosting);
-    joinBtn.addEventListener('click', joinRoom);
-    leaveBtn.addEventListener('click', leaveSession);
-    dummyBtn.addEventListener('click', togglePracticeDummy);
-
-    // =========================================================================
-    // 8. Input Handling (WASD / Arrows, Shift Sprint, Mouse / Touch Aim)
-    // =========================================================================
-    window.addEventListener('keydown', (e) => {
-      if (document.activeElement === roomCodeInput) return;
-      const code = e.code;
-      if (
-        code === 'KeyW' || code === 'KeyA' || code === 'KeyS' || code === 'KeyD' ||
-        code === 'ArrowUp' || code === 'ArrowDown' || code === 'ArrowLeft' || code === 'ArrowRight' ||
-        code === 'ShiftLeft' || code === 'ShiftRight'
-      ) {
-        e.preventDefault();
-      }
-      state.keys[code] = true;
-    });
-
-    window.addEventListener('keyup', (e) => {
-      state.keys[e.code] = false;
-    });
-
-    window.addEventListener('blur', () => {
-      for (const k in state.keys) state.keys[k] = false;
-    });
-
-    function updatePointerFromClient(clientX, clientY) {
-      const rect = canvas.getBoundingClientRect();
-      if (rect.width <= 0 || rect.height <= 0) return;
-      const scaleX = WORLD_W / rect.width;
-      const scaleY = WORLD_H / rect.height;
-      state.pointer.x = (clientX - rect.left) * scaleX;
-      state.pointer.y = (clientY - rect.top) * scaleY;
-      state.pointer.active = true;
-    }
-
-    canvas.addEventListener('mousemove', (e) => {
-      updatePointerFromClient(e.clientX, e.clientY);
-    });
-
-    canvas.addEventListener('touchstart', (e) => {
-      if (e.touches.length > 0) {
-        updatePointerFromClient(e.touches[0].clientX, e.touches[0].clientY);
-      }
-    }, { passive: true });
-
-    canvas.addEventListener('touchmove', (e) => {
-      if (e.touches.length > 0) {
-        updatePointerFromClient(e.touches[0].clientX, e.touches[0].clientY);
-      }
-    }, { passive: true });
-
-    // =========================================================================
-    // 9. Simulation & Interpolation Loop
-    // =========================================================================
-    function updateSimulation(dt, now) {
-      let moveX = 0;
-      let moveY = 0;
-      if (state.keys['KeyW'] || state.keys['ArrowUp']) moveY -= 1;
-      if (state.keys['KeyS'] || state.keys['ArrowDown']) moveY += 1;
-      if (state.keys['KeyA'] || state.keys['ArrowLeft']) moveX -= 1;
-      if (state.keys['KeyD'] || state.keys['ArrowRight']) moveX += 1;
-
-      const isMoving = moveX !== 0 || moveY !== 0;
-      if (isMoving) {
-        const len = Math.hypot(moveX, moveY);
-        moveX /= len;
-        moveY /= len;
-      }
-
-      const wantsSprint = Boolean(state.keys['ShiftLeft'] || state.keys['ShiftRight']);
-      if (wantsSprint && isMoving && state.local.sprintEnergy > 2) {
-        state.local.sprinting = true;
-        state.local.sprintEnergy = Math.max(0, state.local.sprintEnergy - 38 * dt);
-      } else {
-        state.local.sprinting = false;
-        state.local.sprintEnergy = Math.min(100, state.local.sprintEnergy + 24 * dt);
-      }
-
-      const speed = BASE_SPEED * (state.local.sprinting ? SPRINT_MULTIPLIER : 1);
-      state.local.vx = moveX * speed;
-      state.local.vy = moveY * speed;
-      moveWithCollisions(state.local, state.local.vx * dt, state.local.vy * dt);
-
-      // Aim toward mouse/touch if used, otherwise face movement direction
-      if (state.pointer.active) {
-        const dx = state.pointer.x - state.local.x;
-        const dy = state.pointer.y - state.local.y;
-        if (dx * dx + dy * dy > 4) {
-          state.local.angle = Math.atan2(dy, dx);
-        }
-      } else if (isMoving) {
-        state.local.angle = Math.atan2(moveY, moveX);
-      }
-
-      // Update local patrol dummy if enabled
-      updatePracticeDummy(dt);
-
-      // Smoothly interpolate remote peers & dummy toward latest target state
-      const t = INTERP_SPEED * dt;
-      state.remoteSlots.forEach((ent) => {
-        ent.renderX = lerp(ent.renderX, ent.targetX, t);
-        ent.renderY = lerp(ent.renderY, ent.targetY, t);
-        ent.renderAngle = lerpAngle(ent.renderAngle, ent.targetAngle, t);
-      });
-
-      // Broadcast local state at ~20Hz
-      sendLocalStateIfDue(now);
-
-      // Update compact HUD readouts
-      sprintReadout.textContent = `${Math.round(state.local.sprintEnergy)}%`;
-    }
-
-    // =========================================================================
-    // 10. Lightweight Canvas Rendering (4GB Chromebook Friendly)
-    // =========================================================================
-    function resizeCanvas() {
-      const parent = canvas.parentElement;
-      if (!parent) return;
-      const rect = parent.getBoundingClientRect();
-      // Cap DPR at 1.5 so high-DPI Chromebooks don't overdraw 4x pixels
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-      canvas.width = Math.max(1, Math.floor(rect.width * dpr));
-      canvas.height = Math.max(1, Math.floor(rect.height * dpr));
-    }
-
-    window.addEventListener('resize', resizeCanvas);
-
-    function drawPlayerToken(x, y, angle, color, ringColor, label, isSprinting, isSelf) {
-      ctx.save();
-      ctx.translate(x, y);
-
-      // Sprint subtle ring
-      if (isSprinting) {
-        ctx.beginPath();
-        ctx.arc(0, 0, PLAYER_RADIUS + 5, 0, Math.PI * 2);
-        ctx.strokeStyle = 'rgba(251, 191, 36, 0.55)';
-        ctx.lineWidth = 2;
-        ctx.stroke();
-      }
-
-      // Aim pointer cone / indicator
-      ctx.save();
-      ctx.rotate(angle);
-      ctx.fillStyle = color;
-      ctx.beginPath();
-      ctx.moveTo(PLAYER_RADIUS + 10, 0);
-      ctx.lineTo(PLAYER_RADIUS - 2, -7);
-      ctx.lineTo(PLAYER_RADIUS - 2, 7);
-      ctx.closePath();
-      ctx.fill();
-      ctx.restore();
-
-      // Player body circle
-      ctx.beginPath();
-      ctx.arc(0, 0, PLAYER_RADIUS, 0, Math.PI * 2);
-      ctx.fillStyle = color;
-      ctx.fill();
-      ctx.lineWidth = isSelf ? 3 : 2;
-      ctx.strokeStyle = isSelf ? '#ffffff' : ringColor;
-      ctx.stroke();
-
-      // Name label above token
-      ctx.font = '600 12px Inter, system-ui, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillStyle = '#e2e8f0';
-      ctx.fillText(label, 0, -PLAYER_RADIUS - 10);
-
-      ctx.restore();
-    }
-
-    function renderArena() {
-      const cw = canvas.width;
-      const ch = canvas.height;
-      if (cw === 0 || ch === 0) return;
-
-      // Fit entire 1200x800 logical arena cleanly inside viewport without scrollbars
-      const scale = Math.min(cw / WORLD_W, ch / WORLD_H);
-      const offsetX = (cw - WORLD_W * scale) * 0.5;
-      const offsetY = (ch - WORLD_H * scale) * 0.5;
-
-      // Clear full canvas background
-      ctx.fillStyle = '#0b1018';
-      ctx.fillRect(0, 0, cw, ch);
-
-      ctx.save();
-      ctx.translate(offsetX, offsetY);
-      ctx.scale(scale, scale);
-
-      // Arena floor
-      ctx.fillStyle = '#141e2c';
-      ctx.fillRect(0, 0, WORLD_W, WORLD_H);
-
-      // Light grid lines (single path pass for low CPU cost)
-      ctx.strokeStyle = 'rgba(148, 163, 184, 0.08)';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      for (let gx = 80; gx < WORLD_W; gx += 80) {
-        ctx.moveTo(gx, 0);
-        ctx.lineTo(gx, WORLD_H);
-      }
-      for (let gy = 80; gy < WORLD_H; gy += 80) {
-        ctx.moveTo(0, gy);
-        ctx.lineTo(WORLD_W, gy);
-      }
-      ctx.stroke();
-
-      // Arena border
-      ctx.strokeStyle = '#334155';
-      ctx.lineWidth = 4;
-      ctx.strokeRect(2, 2, WORLD_W - 4, WORLD_H - 4);
-
-      // Static obstacles
-      for (let i = 0; i < OBSTACLES.length; i++) {
-        const b = OBSTACLES[i];
-        ctx.fillStyle = '#253347';
-        ctx.fillRect(b.x, b.y, b.w, b.h);
-        ctx.strokeStyle = '#475569';
-        ctx.lineWidth = 2;
-        ctx.strokeRect(b.x, b.y, b.w, b.h);
-      }
-
-      // Draw remote / dummy slots first
-      state.remoteSlots.forEach((ent, slot) => {
-        const style = SLOT_STYLES[slot] || SLOT_STYLES[1];
-        const color = ent.isDummy ? '#fbbf24' : style.color;
-        const ring = ent.isDummy ? '#d97706' : style.ring;
-        const label = ent.isDummy ? 'Dummy' : `${style.label} (Peer)`;
-        drawPlayerToken(
-          ent.renderX,
-          ent.renderY,
-          ent.renderAngle,
-          color,
-          ring,
-          label,
-          ent.sprinting,
-          false
-        );
-      });
-
-      // Draw local player on top
-      const mySlotIdx = state.role === 'solo' ? 0 : state.mySlot;
-      const myStyle = SLOT_STYLES[mySlotIdx] || SLOT_STYLES[0];
-      const myLabel = state.role === 'solo' ? 'You (Solo)' : `You (${myStyle.label})`;
-      drawPlayerToken(
-        state.local.x,
-        state.local.y,
-        state.local.angle,
-        myStyle.color,
-        myStyle.ring,
-        myLabel,
-        state.local.sprinting,
-        true
-      );
-
-      ctx.restore();
-    }
-
-    function frameLoop(now) {
-      const rawDt = (now - lastFrameTime) / 1000;
-      lastFrameTime = now;
-      // Clamp dt so tab-switching on a Chromebook never causes a huge jump
-      const dt = Math.min(rawDt, 0.05);
-
-      // FPS counter updated every ~0.5s
-      fpsAccumTime += rawDt;
-      fpsFrameCount += 1;
-      if (fpsAccumTime >= 0.5) {
-        const fps = Math.round(fpsFrameCount / fpsAccumTime);
-        fpsReadout.textContent = String(fps);
-        fpsAccumTime = 0;
-        fpsFrameCount = 0;
-      }
-
-      updateSimulation(dt, now);
-      renderArena();
-
-      requestAnimationFrame(frameLoop);
-    }
-
-    // =========================================================================
-    // 11. Initialization
-    // =========================================================================
-    window.addEventListener('DOMContentLoaded', () => {
-      roomCodeInput.value = generateRoomCode();
-      resizeCanvas();
-      refreshSlotUI();
-      requestAnimationFrame(frameLoop);
-    });
-  </script>
 </body>
 </html>
